@@ -21,6 +21,7 @@ import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpObject;
 import io.netty.handler.codec.http.HttpObjectAggregator;
+import io.netty.util.CharsetUtil;
 import org.junit.jupiter.api.Test;
 
 
@@ -68,5 +69,22 @@ public class RtspDecoderTest {
         assertNotNull(res2);
         assertTrue(res2 instanceof FullHttpResponse);
         ((FullHttpResponse) res2).release();
+    }
+
+    @Test
+    public void testControlCharAtVersionBoundaryIsRejected() {
+        String[] requests = {
+                "OPTIONS rtsp://localhost/ " + (char) 0 + "RTSP/1.0\r\nCSeq: 1\r\n\r\n",
+                "OPTIONS rtsp://localhost/ RTSP/1.0" + (char) 0 + "\r\nCSeq: 1\r\n\r\n",
+        };
+        for (String request : requests) {
+            EmbeddedChannel ch = new EmbeddedChannel(new RtspDecoder());
+            assertTrue(ch.writeInbound(Unpooled.copiedBuffer(request, CharsetUtil.US_ASCII)));
+            HttpObject res = ch.readInbound();
+            assertNotNull(res);
+            assertTrue(res.decoderResult().isFailure());
+            assertTrue(res.decoderResult().cause() instanceof IllegalArgumentException);
+            ch.finishAndReleaseAll();
+        }
     }
 }
